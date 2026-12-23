@@ -1,0 +1,202 @@
+#include "webui.h"
+#include "config.h"
+#include "settings.h"
+#include "sensors.h"
+#include "rtc.h"
+#include "faults.h"
+#include "light.h"
+#include "pump.h"
+#include "camera.h"
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ArduinoOTA.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+static WebServer server(80);
+
+// Один параметр: заголовок + значение + кнопка, под ним ползунок во всю ширину.
+// separator=false — не выводить <hr> после блока (для парных ползунков).
+static String sliderRow(const char* id, const char* label, int minV, int maxV, int step,
+                        float value, const char* unit = "", bool separator = true) {
+  String s = "<div class='param'>";
+  s += "<div class='head'><label for='" + String(id) + "'>" + String(label) + "</label>";
+  s += "<output id='out_" + String(id) + "' data-unit='" + String(unit) + "'>" +
+       String((long)value) + String(unit) + "</output>";
+  s += "<button id='btn_" + String(id) + "' disabled onclick=\"send('" + String(id) + "')\">OK</button></div>";
+  s += "<input type='range' id='" + String(id) + "' min='" + String(minV) +
+       "' max='" + String(maxV) + "' step='" + String(step) +
+       "' value='" + String((long)value) + "'>";
+  s += "</div>";
+  if (separator) s += "<hr>";
+  return s;
+}
+
+static String htmlPage() {
+  Settings s = settingsGet();
+
+  String p = "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+             "<title>Grow Box</title><style>"
+             "body{font-family:sans-serif;max-width:680px;margin:auto;padding:12px}"
+             "h2{margin:16px 0 8px;font-size:1.1em}"
+             "table{width:100%;border-collapse:collapse}"
+             "td{padding:4px 6px;vertical-align:middle}"
+             "button{padding:6px 14px;margin-left:6px;font-size:1em}"
+             "button:disabled{opacity:.45;cursor:not-allowed}"
+             ".err{color:#b00;font-weight:bold}.ok{color:#080}"
+             ".raw{color:#666;font-size:.9em}"
+             ".param{display:block;margin:10px 0}"
+             ".param .head{display:flex;align-items:center;justify-content:space-between;gap:8px}"
+             ".param .head label{flex:1}"
+             ".param .head output{font-weight:bold;min-width:60px;text-align:right}"
+             ".param input[type=range]{width:calc(100% - 100px);margin-left:100px;margin-top:6px;touch-action:pan-y}"
+             "hr{border:0;border-top:1px solid #ddd;margin:8px 0}"
+             "</style></head><body>";
+
+  p += "<h2>Текущее время</h2>";
+  DateTime n;
+  // Время берём из кэша основного цикла: веб-задача не должна обращаться к I2C,
+  // иначе её запросы накладываются на опрос датчиков и дают битые чтения RTC.
+  if (rtcSnapshot(n)) {
+    char buf[24];
+    snprintf(buf, sizeof(buf), "%02d.%02d.%04d %02d:%02d",
+             n.day(), n.month(), n.year(), n.hour(), n.minute());
+    p += "<p class='ok'>" + String(buf) + "</p>";
+  } else {
+    p += "<p class='err'>ERROR</p>";
+  }
+
+  if (faultMode) {
+    p += "<p class='err'>АВАРИЙНЫЙ РЕЖИМ: " + faultDescription(faultFlags) + "</p>";
+  }
+
+  p += "<h2>Состояние системы</h2><table>";
+  p += "<tr><td>Уровень яркости подсветки:</td><td>" + String(lightCurrent, 1) + " %</td></tr>";
+  p += "<tr><td>Уровень влажности почвы:</td><td>" + String(sens.soilPercent, 1) + " % "
+       "<span class='raw'>(raw: " + String(sens.soilRawInstant, 0) +
+       ", фильтр: " + String(sens.soilRaw, 0) + ")</span></td></tr>";
+  p += "<tr><td>Датчик бака:</td><td>" + String(sens.waterRaw, 0) +
+       " <span class='raw'>(" + String(waterEmpty ? "ПУСТО" : "есть вода") + ")</span></td></tr>";
+  p += "<tr><td>Фоторезистор (A1):</td><td>" + String(sens.lightRaw, 0) + "</td></tr>";
+  p += "<tr><td>Поливов сегодня:</td><td>" + String(pumpWateringsToday()) +
+       " из " + String(pumpWateringsLimit()) + "</td></tr>";
+  p += "</table>";
+
+  p += "<h2>Камера</h2>";
+  p += "<p><button id='btn_shot' onclick=\"snap()\">Сделать снимок</button>"
+       " <span id='shot_status' class='raw'></span></p>";
+
+  p += "<h2>Настройки</h2>";
+  p += sliderRow("lt", "Порог отключения подсветки:", 0, 32767, 100, s.lightThreshold);
+  p += sliderRow("lh", "Гистерезис подсветки:", 0, 5000, 100, s.lightHysteresis);
+  p += sliderRow("st", "Порог начала полива (почва):", 0, 32767, 100, s.soilThreshold);
+  p += sliderRow("wt", "Порог «нет воды» (бак):", 0, 32767, 100, s.waterTankThreshold);
+  p += sliderRow("wd", "Длительность полива:", 3, 30, 1, s.waterDuration, " сек");
+  p += sliderRow("fd", "Скорость кулера (100 — 255):", 100, 255, 1, s.fanDuty);
+  p += sliderRow("ci", "Интервал снимков:", 1, 60, 1, s.captureIntervalMin, " мин");
+  // Рассвет: пара без разделителя между «с» и «до»
+  p += sliderRow("ds", "Рассвет (час): с", 6, 11, 1, s.dawnStartHour, " ч", false);
+  p += sliderRow("de", "Рассвет (час): до", 7, 12, 1, s.dawnEndHour, " ч", true);
+  // Закат: пара без разделителя между «с» и «до»
+  p += sliderRow("ks", "Закат (час): с", 18, 22, 1, s.duskStartHour, " ч", false);
+  p += sliderRow("ke", "Закат (час): до", 19, 23, 1, s.duskEndHour, " ч", true);
+
+  p += "<h2>Диагностика</h2><table>";
+  p += "<tr><td>Статус камеры:</td><td>" +
+       String(cameraOk() ? "<span class='ok'>ОК</span>" : "<span class='err'>ERROR</span>") + "</td></tr>";
+  p += "<tr><td>Статус RTC:</td><td>" +
+       String(rtcOk ? "<span class='ok'>ОК</span>" : "<span class='err'>ERROR</span>") + "</td></tr>";
+  p += "<tr><td>Статус ADS1115:</td><td>" +
+       String(adsOk ? "<span class='ok'>ОК</span>" : "<span class='err'>ERROR</span>") + "</td></tr>";
+  p += "<tr><td>Напряжение батарейки RTC:</td><td>" + String(sens.batteryVoltage, 2) + " В</td></tr>";
+  p += "<tr><td>OTA (mDNS):</td><td>" + String(OTA_HOSTNAME) + ".local</td></tr>";
+  p += "</table>";
+
+  p += "<script>"
+       "const fields=['lt','lh','st','wt','wd','fd','ci','ds','de','ks','ke'];"
+       "fields.forEach(f=>{"
+       "  const inp=document.getElementById(f);"
+       "  const out=document.getElementById('out_'+f);"
+       "  const btn=document.getElementById('btn_'+f);"
+       "  inp.addEventListener('input',()=>{"
+       "    out.textContent=inp.value+(out.dataset.unit||'');"
+       "    btn.disabled=false;"
+       "  });"
+       "});"
+       "function send(f){"
+       "  const v=document.getElementById(f).value;"
+       "  fetch('/set?'+f+'='+encodeURIComponent(v))"
+       "    .then(()=>{document.getElementById('btn_'+f).disabled=true;})"
+       "    .catch(()=>{alert('Ошибка сохранения');});"
+       "}"
+       "function snap() {"
+       "const st = document.getElementById('shot_status');"
+       "st.textContent = '…';"
+       "fetch('/snap').then(r => r.text()).then(t => {"
+       "st.textContent = t;"
+       "})"
+       ".catch(() => {"
+       "st.textContent = 'Ошибка';"
+       "});"
+       "}"
+       "</script>";
+
+  p += "</body></html>";
+  return p;
+}
+
+static void handleRoot() {
+  server.send(200, "text/html; charset=utf-8", htmlPage());
+}
+
+static void handleSet() {
+  Settings s = settingsGet();
+  if (server.hasArg("ci")) s.captureIntervalMin = (uint8_t)constrain(server.arg("ci").toInt(), 1, 60);
+  if (server.hasArg("lt")) s.lightThreshold     = server.arg("lt").toFloat();
+  if (server.hasArg("lh")) s.lightHysteresis    = server.arg("lh").toFloat();
+  if (server.hasArg("st")) s.soilThreshold      = server.arg("st").toFloat();
+  if (server.hasArg("wt")) s.waterTankThreshold = server.arg("wt").toFloat();
+  if (server.hasArg("wd")) s.waterDuration      = server.arg("wd").toInt();
+  if (server.hasArg("fd")) s.fanDuty            = (uint8_t)server.arg("fd").toInt();
+  if (server.hasArg("ds")) s.dawnStartHour      = (uint8_t)server.arg("ds").toInt();
+  if (server.hasArg("de")) s.dawnEndHour        = (uint8_t)server.arg("de").toInt();
+  if (server.hasArg("ks")) s.duskStartHour      = (uint8_t)server.arg("ks").toInt();
+  if (server.hasArg("ke")) s.duskEndHour        = (uint8_t)server.arg("ke").toInt();
+  settingsSet(s);
+  settingsSave();
+
+  server.send(200, "text/plain", "OK");
+}
+
+static void handleSnap() {
+  if (!cameraOk()) {
+    server.send(200, "text/plain", "Камера недоступна");
+    return;
+  }
+  cameraRequestSnapshot();
+  server.send(200, "text/plain", "Запрос принят");
+}
+
+static void webTask(void* arg) {
+  server.on("/snap", handleSnap);
+  server.on("/", handleRoot);
+  server.on("/set", handleSet);
+  server.begin();
+  for (;;) {
+    ArduinoOTA.handle();
+    server.handleClient();
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+}
+
+void webInit() {
+  ArduinoOTA.setHostname(OTA_HOSTNAME);
+  if (strlen(OTA_PASSWORD) > 0) {
+    ArduinoOTA.setPassword(OTA_PASSWORD);
+  }
+  ArduinoOTA.begin();
+
+  xTaskCreatePinnedToCore(webTask, "web", 8192, nullptr, 1, nullptr, 0);
+}

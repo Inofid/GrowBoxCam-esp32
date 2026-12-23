@@ -1,0 +1,18 @@
+# Единые переводы строк: файлы в репозитории — LF (важно для проверки
+# сгенерированного Arduino-скетча в CI), бинарники не трогаем.
+* text=auto eol=lf
+
+# Windows-скрипты должны иметь CRLF (иначе cmd может некорректно разбирать .bat)
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.bin binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.mp4 binary
+*.pdf binary
+*.zip binary
+*.eprj2 binary
+*.webp binary

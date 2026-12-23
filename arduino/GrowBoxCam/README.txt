@@ -1,0 +1,23 @@
+GrowBoxCam — сборка в Arduino IDE
+=================================
+
+1. Boards Manager: установите "esp32 by Espressif Systems" версии 3.3.12.
+2. Library Manager:
+     RTClib (Adafruit)            2.1.4
+     Adafruit ADS1X15             2.5.0+  (Adafruit BusIO подтянется сам)
+3. Tools для платы "AI Thinker ESP32-CAM":
+     Flash Mode        : DIO
+     Flash Size        : 4 MB
+     Partition Scheme  : Minimal SPIFFS (1.9MB APP with OTA / 128KB SPIFFS)
+     PSRAM             : Enabled
+     Upload Speed      : 460800
+4. Скопируйте secrets.example.h в secrets.h и впишите свои Wi-Fi и адрес сервера.
+   Файл secrets.h в git не попадает.
+5. Прошивка по USB: нужен USB-TTL адаптер, GPIO0 -> GND при старте.
+   Далее доступно OTA: сетевой порт "growbox-cam" (mDNS),
+   пароль — если задан OTA_PASSWORD.
+
+Подробности и схема подключения — README.md в корне репозитория.
+
+Лицензии: код — MIT (LICENSE), аппаратная часть и 3D-модели — CC BY 4.0
+(LICENSE-HARDWARE.md). Полные тексты — в корне репозитория.

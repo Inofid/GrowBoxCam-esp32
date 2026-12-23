@@ -1,0 +1,16 @@
+# Артефакты сборки PyInstaller
+build/
+dist/
+FlowerTimeLapse/
+FlowerTimeLapse-windows.zip
+
+# Рантайм-данные (кадры и логи не публикуются)
+captures/*
+!captures/.gitkeep
+*.log
+*.old
+video/output_lossless.mp4
+
+# Python
+__pycache__/
+*.pyc

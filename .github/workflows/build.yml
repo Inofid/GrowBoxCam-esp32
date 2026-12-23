@@ -1,0 +1,153 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  guard:
+    name: Guard (.gitignore / secrets)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Правило secrets.h должно оставаться в .gitignore
+        run: |
+          if ! grep -qE '^[[:space:]]*secrets\.h[[:space:]]*$' .gitignore; then
+            echo "::error file=.gitignore::Правило 'secrets.h' пропало из .gitignore. Верните его: файл secrets.h содержит Wi-Fi, адрес сервера и пароль OTA (шаблон — secrets.example.h)."
+            exit 1
+          fi
+          echo "OK: .gitignore содержит правило secrets.h"
+      - name: Предупреждение, если secrets.h попал в git
+        run: |
+          tracked=$(git ls-files '*secrets.h' | tr '\n' ' ')
+          if [ -n "$tracked" ]; then
+            echo "::warning title=Секреты в репозитории::Отслеживается файл с личными настройками: $tracked— удалите его из репозитория и смените пароль Wi-Fi."
+          else
+            echo "OK: secrets.h в git не отслеживается"
+          fi
+
+  platformio:
+    name: PlatformIO (esp32cam)
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+      - name: Build
+        run: pio run -e esp32cam
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-platformio
+          path: |
+            .pio/build/esp32cam/firmware.bin
+            .pio/build/esp32cam/firmware.factory.bin
+            .pio/build/esp32cam/bootloader.bin
+            .pio/build/esp32cam/partitions.bin
+
+  arduino:
+    name: Arduino IDE sketch
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 core 3.3.12 and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.12
+          arduino-cli lib install "RTClib@2.1.4"
+          arduino-cli lib install "Adafruit ADS1X15"
+      - name: Regenerate sketch from src/
+        run: python3 tools/make_arduino_sketch.py
+      - name: Check generated sketch is up to date
+        run: git diff --exit-code -- arduino/GrowBoxCam
+      - name: Compile sketch
+        run: |
+          arduino-cli compile \
+            --fqbn "esp32:esp32:esp32cam:PartitionScheme=min_spiffs,FlashMode=dio" \
+            arduino/GrowBoxCam
+      - name: Upload sketch
+        uses: actions/upload-artifact@v4
+        with:
+          name: sketch-arduino
+          # Загружаем каталог arduino целиком, чтобы внутри артефакта сохранилась
+          # папка GrowBoxCam/ (иначе в релизном zip файлы окажутся без папки)
+          path: arduino
+
+  timelapse:
+    name: Flower-timelapse (python syntax)
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile-check Python scripts
+        run: python -m py_compile Flower-timelapse/time_lapse.py Flower-timelapse/video.py
+
+  timelapse-exe:
+    name: Flower-timelapse exe (Windows)
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        run: python -m pip install --upgrade pip pyinstaller pillow
+      - name: Build FlowerTimeLapse.exe (onedir)
+        working-directory: Flower-timelapse
+        run: >
+          python -m PyInstaller --noconfirm --clean --onedir --noconsole
+          --name FlowerTimeLapse --icon app.ico --version-file version_info.txt
+          --exclude-module numpy --distpath . time_lapse.py
+      - name: Pack zip
+        working-directory: Flower-timelapse
+        run: Compress-Archive -Path FlowerTimeLapse -DestinationPath FlowerTimeLapse-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlowerTimeLapse-windows
+          path: Flower-timelapse/FlowerTimeLapse-windows.zip
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [platformio, arduino, timelapse-exe]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Pack sketch
+        run: |
+          cd dist/sketch-arduino
+          zip -r ../GrowBoxCam-arduino.zip .
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/GrowBoxCam-arduino.zip
+            dist/firmware-platformio/firmware.factory.bin
+            dist/FlowerTimeLapse-windows/FlowerTimeLapse-windows.zip
+          # Фиксированное описание: generate_release_notes при повторных запусках
+          # дублирует "Full Changelog" в теле релиза
+          body: |
+            Автоматическая сборка ${{ github.ref_name }}.
+
+            - `firmware.factory.bin` — прошивка ESP32-CAM (разделы min_spiffs, OTA)
+            - `GrowBoxCam-arduino.zip` — скетч для Arduino IDE (папка `GrowBoxCam`)
+            - `FlowerTimeLapse-windows.zip` — сервер таймлапса для Windows
