@@ -42,11 +42,15 @@
 Интерфейс адаптирован под смартфон: ползунки и кнопки удобно нажимать пальцем, ничего
 не разъезжается на маленьком экране.
 
-<a href="docs/webui.png"><img src="docs/webui.png" width="560" alt="Веб-панель GrowBoxCam: время, датчики, ползунки настроек"></a>
+<p align="center">
+  <a href="docs/webui.png"><img src="docs/webui.png" width="560" alt="Веб-панель GrowBoxCam: время, датчики, ползунки настроек"></a>
+</p>
 
 **Снимки и таймлапс.** Кадры, которые делает камера (интервал 20 минут, 1600×1200):
 
-<a href="Flower-timelapse/video/time_lapse.mp4"><img src="Flower-timelapse/docs/samples/img_2026-12-23_09-01-18.jpg" width="420" alt="Кадр таймлапса"></a>
+<p align="center">
+  <a href="Flower-timelapse/video/time_lapse.mp4"><img src="Flower-timelapse/docs/samples/img_2026-12-23_09-01-18.jpg" width="420" alt="Кадр таймлапса"></a>
+</p>
 
 - Пример таймлапса: [`Flower-timelapse/video/time_lapse.mp4`](Flower-timelapse/video/time_lapse.mp4) (~47 МБ)
 - Приём снимков на ПК и склейка видео: [`Flower-timelapse/README.md`](Flower-timelapse/README.md)
@@ -124,14 +128,14 @@ ESP32-CAM нужно перепаять перемычку с встроенно
 Подробное описание блоков, разъёмов и деталей — в
 [`hardware/README.md`](hardware/README.md).
 
-<a href="hardware/schematic.png"><img src="hardware/schematic.png" width="760" alt="Схема GrowBoxCam: питание, ESP32-CAM, ADS1115, RTC, MOSFET-ключи, разъёмы"></a>
-
-*Схема: питание 12 В → 5 В и 33 В, ESP32-CAM, ADS1115, часы RTC, ключи на MOSFET
-и разъёмы для датчиков, света, насоса и кулера.*
+<p align="center">
+  <a href="hardware/schematic.png"><img src="hardware/schematic.png" width="760" alt="Схема GrowBoxCam: питание, ESP32-CAM, ADS1115, RTC, MOSFET-ключи, разъёмы"></a><br>
+  <sub><em>Схема: питание 12 В → 5 В и 33 В, ESP32-CAM, ADS1115, часы RTC, ключи на MOSFET и разъёмы для датчиков, света, насоса и кулера.</em></sub>
+</p>
 
 **3D-рендер платы** (клик по картинке — полный размер):
 
-<table>
+<table align="center">
   <tr>
     <td align="center"><a href="hardware/pcb-top.png"><img src="hardware/pcb-top.png" width="360" alt="Плата GrowBoxCam в 3D, вид сверху"></a><br><sub>вид сверху</sub></td>
     <td align="center"><a href="hardware/pcb-bottom.png"><img src="hardware/pcb-bottom.png" width="360" alt="Плата GrowBoxCam в 3D, вид снизу"></a><br><sub>вид снизу</sub></td>
@@ -338,6 +342,3 @@ python tools/make_arduino_sketch.py
   указании авторства и ссылки на лицензию.
 
 Подробные тексты: [`LICENSE`](LICENSE) и [`LICENSE-HARDWARE.md`](LICENSE-HARDWARE.md).
-
-
-
