@@ -1,8 +1,31 @@
 name: build
 
 on:
+  # Сборки запускаются только при изменениях кода, конфигурации сборки и CI.
+  # Правки документации (README, docs/, hardware/, лицензии) сборку не запускают.
+  # .gitignore и .github/workflows/** специально НЕ исключены: их изменения
+  # должны проверяться (guard-задача следит за правилом secrets.h).
   push:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'hardware/**'
+      - 'LICENSE'
+      - 'LICENSE-HARDWARE.md'
+      - 'Фитолампа.txt'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'hardware/**'
+      - 'LICENSE'
+      - 'LICENSE-HARDWARE.md'
+      - 'Фитолампа.txt'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+  # Публикация релиза (тег) собирает прошивку и ассеты как раньше
   release:
     types: [published]
 
