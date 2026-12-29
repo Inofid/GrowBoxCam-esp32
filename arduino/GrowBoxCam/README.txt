@@ -11,8 +11,9 @@ GrowBoxCam — сборка в Arduino IDE
      Partition Scheme  : Minimal SPIFFS (1.9MB APP with OTA / 128KB SPIFFS)
      PSRAM             : Enabled
      Upload Speed      : 460800
-4. Скопируйте secrets.example.h в secrets.h и впишите свои Wi-Fi и адрес сервера.
-   Файл secrets.h в git не попадает.
+4. Настройки (Wi-Fi, адрес сервера, OTA) впишите прямо в GrowBoxCam.ino —
+   он открывается первым, создавать никаких файлов не нужно.
+   (secrets.h — вариант для PlatformIO; если файл есть, он имеет приоритет.)
 5. Прошивка по USB: нужен USB-TTL адаптер, GPIO0 -> GND при старте.
    Далее доступно OTA: сетевой порт "growbox-cam" (mDNS),
    пароль — если задан OTA_PASSWORD.

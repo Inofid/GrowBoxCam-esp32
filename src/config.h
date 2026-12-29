@@ -1,25 +1,29 @@
 #pragma once
 #include <Arduino.h>
 
-// ======================= СЕКРЕТЫ =======================
-// Личные данные (Wi-Fi, адрес сервера, пароль OTA) лежат в secrets.h, который
-// не публикуется (см. .gitignore). Шаблон — secrets.example.h:
-//   PlatformIO:  скопируйте include/secrets.example.h -> include/secrets.h
-//   Arduino IDE: скопируйте secrets.example.h -> secrets.h в папке скетча
+// ======================= НАСТРОЙКИ (Wi-Fi, сервер, OTA) =======================
+// Значения берутся из первого найденного источника:
+//   1) secrets.h — личный файл, в git не попадает (шаблон: secrets.example.h):
+//        PlatformIO:  include/secrets.h
+//        Arduino IDE: secrets.h в папке скетча (не обязательно)
+//   2) GrowBoxCam.ino — Arduino IDE: настройки прямо в скетче, создавать файлы не нужно
+//   3) заглушки ниже — чтобы проект собирался «из коробки»
 #if __has_include("secrets.h")
 #include "secrets.h"
+#elif __has_include("GrowBoxCam.ino")
+#include "GrowBoxCam.ino"
 #else
-#warning "secrets.h не найден: используются заглушки (см. secrets.example.h)"
+#warning "Настройки не заданы: используются заглушки (secrets.h или GrowBoxCam.ino)"
 #endif
 
 #ifndef WIFI_SSID
-#define WIFI_SSID "WiFi-SSID"
+#define WIFI_SSID "your-wifi-ssid"
 #endif
 #ifndef WIFI_PASS
-#define WIFI_PASS "WiFi-password"
+#define WIFI_PASS "your-wifi-password"
 #endif
 #ifndef SERVER_URL
-#define SERVER_URL "http://192.168.***.***:8080/upload"
+#define SERVER_URL "http://192.168.1.10:8080/upload"
 #endif
 #ifndef OTA_HOSTNAME
 #define OTA_HOSTNAME "growbox-cam"

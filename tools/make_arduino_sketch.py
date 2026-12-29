@@ -5,7 +5,11 @@
 arduino/GrowBoxCam/ (имя папки и .ino обязаны совпадать — требование IDE),
 кладёт secrets.example.h и краткую инструкцию README.txt.
 
-Секреты (include/secrets.h) копируются только с флагом --with-secrets:
+Настройки для Arduino IDE (Wi-Fi, адрес сервера, OTA) пользователь вписывает
+прямо в GrowBoxCam.ino — создавать secrets.h не нужно. Для PlatformIO (и при
+желании для Arduino) можно положить include/secrets.h: он имеет приоритет.
+
+Секреты (include/secrets.h) копируются в скетч только с флагом --with-secrets:
 в публичный репозиторий они попадать не должны.
 
 Запуск:
@@ -26,11 +30,43 @@ DST = ROOT / "arduino" / "GrowBoxCam"
 INO = DST / "GrowBoxCam.ino"
 
 INO_TEXT = """\
-// GrowBoxCam — контроллер гроубокса на ESP32-CAM (AI Thinker).
+// ============================================================================
+//  GrowBoxCam — контроллер гроубокса на ESP32-CAM (AI Thinker)
+// ============================================================================
+//  Этот файл — точка входа Arduino IDE. Здесь только НАСТРОЙКИ, весь код
+//  лежит в файлах .cpp/.h рядом (папка сгенерирована из src/ и include/).
 //
-// Это точка входа Arduino IDE: весь код находится в .cpp/.h файлах этой папки.
-// Папка сгенерирована из src/ и include/ — правьте исходники в корне репозитория,
-// затем выполните: python tools/make_arduino_sketch.py
+//  ── 1. Wi-Fi ───────────────────────────────────────────────────────────────
+//  Имя и пароль домашней сети (сеть должна быть 2.4 ГГц):
+#define WIFI_SSID    "your-wifi-ssid"
+#define WIFI_PASS    "your-wifi-password"
+//
+//  ── 2. Компьютер с сервером таймлапса (папка Flower-timelapse) ─────────────
+//  IP компьютера в вашей сети и порт 8080. Если съёмка не нужна — не трогайте:
+#define SERVER_URL   "http://192.168.1.10:8080/upload"
+//
+//  ── 3. Обновление прошивки по Wi-Fi (OTA) ──────────────────────────────────
+//  Сетевое имя платы: <OTA_HOSTNAME>.local. Пароль можно оставить пустым:
+#define OTA_HOSTNAME "growbox-cam"
+#define OTA_PASSWORD ""
+//
+//  ── 4. Настройки Arduino IDE (меню «Инструменты») ─────────────────────────
+//  Board            : AI Thinker ESP32-CAM
+//  Flash Mode       : DIO
+//  Flash Size       : 4 MB (32 Mb)
+//  Partition Scheme : Minimal SPIFFS (1.9MB APP with OTA)
+//  PSRAM            : Enabled
+//  Upload Speed     : 460800
+//
+//  ── 5. Прошивка ────────────────────────────────────────────────────────────
+//  1) Подключите USB-TTL к ESP32-CAM, замкните GPIO0 на GND, подайте питание.
+//  2) Выберите COM-порт и нажмите «Загрузить».
+//  3) Уберите перемычку GPIO0–GND и нажмите Reset.
+//  4) Откройте Монитор порта (115200) — там будет IP-адрес платы.
+//
+//  Подробная инструкция, схема подключения и настройки — README.md в корне
+//  репозитория: https://github.com/Inofid/GrowBoxCam-esp32
+// ============================================================================
 """
 
 SKETCH_README = """\
@@ -47,8 +83,9 @@ GrowBoxCam — сборка в Arduino IDE
      Partition Scheme  : Minimal SPIFFS (1.9MB APP with OTA / 128KB SPIFFS)
      PSRAM             : Enabled
      Upload Speed      : 460800
-4. Скопируйте secrets.example.h в secrets.h и впишите свои Wi-Fi и адрес сервера.
-   Файл secrets.h в git не попадает.
+4. Настройки (Wi-Fi, адрес сервера, OTA) впишите прямо в GrowBoxCam.ino —
+   он открывается первым, создавать никаких файлов не нужно.
+   (secrets.h — вариант для PlatformIO; если файл есть, он имеет приоритет.)
 5. Прошивка по USB: нужен USB-TTL адаптер, GPIO0 -> GND при старте.
    Далее доступно OTA: сетевой порт "growbox-cam" (mDNS),
    пароль — если задан OTA_PASSWORD.
@@ -99,7 +136,7 @@ def main() -> int:
                                        encoding="utf-8", newline="\n")
         print("Секреты скопированы в secrets.h (не коммитить!)")
     elif not (DST / "secrets.h").exists():
-        print("secrets.h не создан: скопируйте secrets.example.h в secrets.h в папке скетча")
+        print("Настройки для Arduino IDE — в GrowBoxCam.ino (secrets.h не обязателен)")
 
     print(f"Скетч обновлён: {DST} ({copied} файлов из src/)")
     return 0
