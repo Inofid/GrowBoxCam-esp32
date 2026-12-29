@@ -2,6 +2,7 @@
 #include "config.h"
 #include "settings.h"
 #include "rtc.h"
+#include "light.h"
 
 #include <esp_camera.h>
 #include <HTTPClient.h>
@@ -29,6 +30,11 @@ static volatile int16_t  lastHttpCode = -999;    // ответ сервера (-
 static volatile uint8_t  lastError = 0;          // 0 — ок, см. CameraDiag::error
 static volatile bool     lastManual = false;     // снимок по кнопке
 static volatile uint8_t  recoverCount = 0;       // сколько раз переинициализировали камеру
+static volatile uint16_t lastGrabMs = 0;         // сколько мс заняло получение кадра
+static volatile bool     streamActive = false;   // идёт MJPEG-поток (предпросмотр)
+static bool shotPending = false;                 // снимок ждёт, пока подсветка выйдет на 100 %
+static bool shotPendingScheduled = false;        // отложенный снимок — по расписанию
+static bool shotPendingManual = false;           // отложенный снимок — по кнопке
 
 bool cameraOk() {
   return camOk;
@@ -42,6 +48,7 @@ CameraDiag cameraDiag() {
   d.error = lastError;
   d.manual = lastManual;
   d.recoveries = recoverCount;
+  d.grabMs = lastGrabMs;
   sensor_t* s = esp_camera_sensor_get();
   d.sensorPid = s ? (uint8_t)s->id.PID : 0;
   if (lastShotDone) d.ageSec = (uint32_t)(millis() - lastShotMs) / 1000UL;
@@ -179,8 +186,35 @@ void cameraInit() {
   uploadStart();
 }
 
+bool cameraStreamActive() {
+  return streamActive;
+}
+
+// Режим предпросмотра: для потока нужно меньшее разрешение и мягче качество,
+// чтобы кадры успевали уходить по Wi-Fi. После остановки возвращаем UXGA/10.
+void cameraStreamMode(bool on) {
+  if (streamActive == on) return;
+  streamActive = on;
+  if (!camOk) return;
+  sensor_t* s = esp_camera_sensor_get();
+  if (s) {
+    s->set_framesize(s, on ? FRAMESIZE_VGA : FRAMESIZE_UXGA);
+    s->set_quality(s, on ? 12 : 10);
+  }
+  // Сенсору нужно перестроиться после смены разрешения — отбрасываем кадры
+  cameraWarmup(2);
+}
+
 void cameraUpdate(bool faultMode, const DateTime& nowLocal, bool timeValid) {
-  if (faultMode || !timeValid || !camOk) return;
+  if (faultMode || !timeValid || !camOk || streamActive) {
+    // Снимок откладывали ради подсветки, но условия изменились (авария, видео,
+    // сбой часов) — отменяем вспышку и возвращаем свет к обычному уровню.
+    if (shotPending) {
+      shotPending = false;
+      lightShotBoostEnd();
+    }
+    return;
+  }
 
   Settings s = settingsGet();
 
@@ -204,10 +238,33 @@ void cameraUpdate(bool faultMode, const DateTime& nowLocal, bool timeValid) {
   bool doScheduled = daylightWindow && (int32_t)(nowEpoch - nextCaptureEpoch) >= 0;
   if (doScheduled) nextCaptureEpoch += intervalSec;
 
-  bool doManual = captureRequested;
-  if (doManual) captureRequested = false;
+  bool newManual = captureRequested;
+  if (newManual) captureRequested = false;
 
-  if (!doScheduled && !doManual) return;
+  if (!doScheduled && !newManual && !shotPending) return;
+
+  // Вспышка подсветки (галочка «Подсветить снимки»): плавно поднимаем лампу
+  // до 100 %, снимаем и плавно возвращаем к прежнему уровню. Если уже 100 % —
+  // вспышки нет, снимаем сразу. Галочка снята — снимок без вспышки, как раньше.
+  if (shotPending) {
+    if (!lightShotBoostReady()) {
+      if (newManual) captureRequested = true;  // не теряем повторное нажатие кнопки
+      return;                                  // подсветка ещё поднимается
+    }
+    lightShotBoostEnd();                       // снимаем сейчас → запускаем возврат
+    doScheduled = shotPendingScheduled;
+    newManual = shotPendingManual;
+    shotPending = false;
+  } else if (s.shotLightBoost) {
+    lightShotBoostStart();
+    if (!lightShotBoostReady()) {
+      shotPending = true;
+      shotPendingScheduled = doScheduled;
+      shotPendingManual = newManual;
+      return;
+    }
+  }
+  bool doManual = newManual;
 
   if (!uploadQueue) {
     lastError = 6;
@@ -222,12 +279,14 @@ void cameraUpdate(bool faultMode, const DateTime& nowLocal, bool timeValid) {
 
   // esp_camera_fb_get() не ждёт кадр: после простоя очередь может быть пуста,
   // поэтому сначала несколько попыток, и только потом переинициализация камеры.
+  uint32_t grabStartMs = millis();
   camera_fb_t* fb = nullptr;
   for (uint8_t i = 0; i < 5 && !fb; i++) {
     fb = esp_camera_fb_get();
     if (!fb) delay(80);
   }
   if (!fb && cameraRecover()) fb = esp_camera_fb_get();
+  lastGrabMs = (uint16_t)(millis() - grabStartMs);
   if (!fb) {
     lastError = 1;
     lastShotDone = true;

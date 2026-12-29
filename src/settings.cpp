@@ -43,6 +43,7 @@ void settingsLoad() {
   s.duskStartHour      = prefs.getUChar("duskS", s.duskStartHour);
   s.duskEndHour        = prefs.getUChar("duskE", s.duskEndHour);
   s.captureIntervalMin = prefs.getUChar("capMin", s.captureIntervalMin);
+  s.shotLightBoost     = prefs.getBool("shotBoost", s.shotLightBoost);
   prefs.end();
 
   // Защита от мусора в NVS
@@ -76,5 +77,6 @@ void settingsSave() {
   prefs.putUChar("duskS", s.duskStartHour);
   prefs.putUChar("duskE", s.duskEndHour);
   prefs.putUChar("capMin", s.captureIntervalMin);
+  prefs.putBool("shotBoost", s.shotLightBoost);
   prefs.end();
 }

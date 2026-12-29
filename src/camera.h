@@ -8,6 +8,11 @@ void cameraInit();               // инициализация камеры + з
 void cameraRequestSnapshot();    // ручной снимок (вызывается из веб-задачи)
 void cameraUpdate(bool faultMode, const DateTime& nowLocal, bool timeValid);
 
+// Режим предпросмотра (MJPEG-поток): на время видео камера переключается на
+// меньшее разрешение и мягче качество, а плановые/ручные снимки не делаются.
+void cameraStreamMode(bool on);
+bool cameraStreamActive();
+
 // Диагностика последнего снимка (показывается в веб-панели).
 // ageSec = 0xFFFFFFFF, если снимков ещё не было.
 struct CameraDiag {
@@ -18,6 +23,7 @@ struct CameraDiag {
                       // 4 — нет Wi-Fi; 5 — POST не начат; 6 — очередь не создана
   uint8_t  sensorPid; // PID сенсора (0x26 — OV2640), 0 — сенсор не отвечает
   uint8_t  recoveries;// сколько раз камера переинициализировалась
+  uint16_t grabMs;    // сколько мс заняло получение кадра (выше — камера тормозила)
   bool     manual;    // снимок сделан по кнопке
 };
 CameraDiag cameraDiag();

@@ -14,6 +14,7 @@ struct Settings {
   uint8_t  duskStartHour      = 19;
   uint8_t  duskEndHour        = 21;
   uint8_t  captureIntervalMin = 1;          // интервал снимков, мин
+  bool     shotLightBoost     = true;       // вспышка подсветки (100 %) на время снимка
 };
 
 Settings settingsGet();                 // потокобезопасная копия настроек

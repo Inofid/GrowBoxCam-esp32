@@ -83,6 +83,14 @@ constexpr float    FAULT_BLINK_PERCENT = 50.0f; // максимальная яр
 // Период аварийного «дыхания» подсветки, мс (полный цикл 0 → 50 % → 0).
 constexpr uint32_t FAULT_BLINK_PERIOD_MS = 2000UL; // 2 сек
 
+// Вспышка подсветки на время снимка: плавный подъём до 100 %, пауза на адаптацию
+// экспозиции камеры и плавный возврат к уровню, который был до снимка.
+// Шаги указаны в % за проход loop (~50 мс).
+constexpr float    LIGHT_SHOT_RISE_STEP = 100.0f * 50.0f / 400.0f; // ≈12.5 %/тик → ~0.4 с до 100 %
+constexpr float    LIGHT_SHOT_FALL_STEP = 100.0f * 50.0f / 700.0f; // ≈7.1 %/тик → ~0.7 с возврат
+constexpr uint32_t LIGHT_SHOT_SETTLE_MS = 200;                     // пауза на 100 % перед снимком
+constexpr float    LIGHT_SHOT_ALREADY_PERCENT = 99.5f;             // «уже максимум» — не трогаем
+
 // ======================= ПОЛИВ =======================
 constexpr uint8_t  MAX_WATERINGS_PER_DAY = 2;          // не более двух поливов в сутки
 constexpr uint32_t PUMP_COOLDOWN_MS = 10UL * 60UL * 1000UL;
@@ -98,6 +106,13 @@ constexpr uint8_t  CAPTURE_INTERVAL_MIN = 1;
 constexpr uint8_t  UPLOAD_QUEUE_LEN = 2;
 constexpr int32_t  HTTP_CONNECT_TIMEOUT_MS = 3000;
 constexpr uint16_t HTTP_READ_TIMEOUT_MS = 5000;
+
+// ======================= ВИДЕО (предпросмотр в WebUI) =======================
+// Поток MJPEG отдаётся на отдельном порту: пока идёт видео, основной веб-сервер
+// (порт 80) и снимки продолжают работать.
+constexpr uint16_t STREAM_PORT = 81;
+constexpr uint32_t STREAM_FRAME_DELAY_MS = 40;                     // пауза между кадрами ~9-10 к/с
+constexpr uint32_t STREAM_MAX_DURATION_MS = 10UL * 60UL * 1000UL;  // авто-стоп через 10 минут
 
 // ======================= ВСПОМОГАТЕЛЬНОЕ =======================
 inline int timeToMinutes(int h, int m) {

@@ -11,6 +11,12 @@ float lightCurrent = 0.0f;
 static bool lightSuppressedByDaylight = false;
 static uint32_t faultBlinkStartMs = 0;
 
+// Вспышка подсветки на время снимка (см. lightShotBoostStart/Ready/End)
+enum BoostState : uint8_t { BOOST_NONE = 0, BOOST_RISING, BOOST_HOLD, BOOST_FALLING };
+static BoostState boostState = BOOST_NONE;
+static float boostReturnLevel = 0.0f;   // к какому уровню вернуться после снимка
+static uint32_t boostReachedMs = 0;     // когда вышли на 100 % (пауза для экспозиции камеры)
+
 static float approach(float current, float target, float maxStep) {
   if (current < target) {
     current += maxStep;
@@ -62,6 +68,30 @@ void lightFaultStarted(uint32_t nowMs) {
   faultBlinkStartMs = nowMs - (lightCurrent > 0.5f ? (FAULT_BLINK_PERIOD_MS / 2UL) : 0UL);
 }
 
+void lightShotBoostStart() {
+  if (boostState == BOOST_RISING || boostState == BOOST_HOLD) return;  // уже поднимаемся/держим
+  if (boostState == BOOST_FALLING) {
+    // Возврат ещё идёт: если не успели опуститься — поднимаемся снова, прежний
+    // уровень возврата сохраняется; если уже на максимуме — снимаем как есть.
+    if (lightCurrent < LIGHT_SHOT_ALREADY_PERCENT) boostState = BOOST_RISING;
+    return;
+  }
+  if (lightCurrent >= LIGHT_SHOT_ALREADY_PERCENT) return;  // уже 100 % — не трогаем
+  boostReturnLevel = lightCurrent;
+  boostState = BOOST_RISING;
+}
+
+bool lightShotBoostReady() {
+  if (boostState == BOOST_NONE) return true;              // вспышка не нужна
+  if (boostState == BOOST_FALLING) return lightCurrent >= LIGHT_SHOT_ALREADY_PERCENT;
+  if (boostState == BOOST_HOLD) return (millis() - boostReachedMs) >= LIGHT_SHOT_SETTLE_MS;
+  return false;                                            // ещё поднимаемся
+}
+
+void lightShotBoostEnd() {
+  if (boostState == BOOST_RISING || boostState == BOOST_HOLD) boostState = BOOST_FALLING;
+}
+
 void lightUpdate(uint32_t nowMs, bool faultMode, const DateTime& nowLocal, bool timeValid) {
   Settings s = settingsGet();
 
@@ -75,6 +105,7 @@ void lightUpdate(uint32_t nowMs, bool faultMode, const DateTime& nowLocal, bool 
   }
 
   if (faultMode) {
+    boostState = BOOST_NONE;   // в аварии «дыхание» важнее вспышки на снимок
     // Аварийная индикация — плавное «дыхание» 0…50 % по косинусу. Уровень считается
     // из времени, а не накапливается в approach(): период не «плывёт» от загрузки
     // loop(), а фронты остаются мягкими.
@@ -95,6 +126,29 @@ void lightUpdate(uint32_t nowMs, bool faultMode, const DateTime& nowLocal, bool 
   }
 
   float finalTarget = lightSuppressedByDaylight ? 0.0f : lastScheduleTarget;
+
+  // Вспышка на время снимка: подъём до 100 % → удержание → плавный возврат.
+  // Пока она активна, обычная логика расписания не применяется.
+  if (boostState != BOOST_NONE) {
+    if (boostState == BOOST_RISING) {
+      lightCurrent = approach(lightCurrent, 100.0f, LIGHT_SHOT_RISE_STEP);
+      if (lightCurrent >= 100.0f) {
+        lightCurrent = 100.0f;
+        boostState = BOOST_HOLD;
+        boostReachedMs = nowMs;
+      }
+    } else if (boostState == BOOST_HOLD) {
+      lightCurrent = 100.0f;
+    } else {  // BOOST_FALLING
+      lightCurrent = approach(lightCurrent, boostReturnLevel, LIGHT_SHOT_FALL_STEP);
+      if (fabsf(lightCurrent - boostReturnLevel) < 0.05f) {
+        lightCurrent = boostReturnLevel;
+        boostState = BOOST_NONE;   // вернулись — дальше снова обычная логика
+      }
+    }
+    ledcWrite(PIN_LIGHT, brightnessToDuty(lightCurrent));
+    return;
+  }
 
   const float LIGHT_STEP_PER_TICK = 100.0f * 50.0f / 3000.0f;
   float step_LIGHT = LIGHT_STEP_PER_TICK;

@@ -7,6 +7,7 @@
 #include "light.h"
 #include "pump.h"
 #include "camera.h"
+#include "camstream.h"
 
 #include <WiFi.h>
 #include <WebServer.h>
@@ -85,6 +86,10 @@ static String htmlPage() {
              ".cell{display:flex;flex-direction:column;gap:4px}"
              ".cell .ctl{display:flex;align-items:center;gap:6px}"
              ".cell select{flex:1;min-width:0;padding:6px 8px;font-size:1em}"
+             "#stream_box{margin:8px 0}"
+             "#stream_img{display:block;width:320px;max-width:100%;border:1px solid #ccc;"
+             "border-radius:6px;background:#000}"
+             "#sb{width:18px;height:18px;vertical-align:middle;margin:0 6px 0 0}"
              "hr{border:0;border-top:1px solid #ddd;margin:8px 0}"
              "</style></head><body>";
 
@@ -118,8 +123,18 @@ static String htmlPage() {
   p += "</table>";
 
   p += "<h2>Камера</h2>";
+  p += "<p><label><input type='checkbox' id='sb' onchange=\"setFlag('sb',this.checked)\"";
+  if (s.shotLightBoost) p += " checked";
+  p += "> Подсветить снимки (подсветка 100% на время снимка)</label></p>";
   p += "<p><button id='btn_shot' onclick=\"snap()\">Сделать снимок</button>"
+       "<button id='btn_stream_on' onclick=\"streamStart()\">Старт видео</button>"
+       "<button id='btn_stream_off' onclick=\"streamStop()\" disabled>Стоп видео</button>"
        " <span id='shot_status' class='raw'></span></p>";
+  p += "<div id='stream_box' style='display:none'>";
+  p += "<img id='stream_img' alt='Видео с камеры'>";
+  p += "<p class='raw'>Идёт видео (предпросмотр для настройки камеры). "
+       "Снимки в это время не делаются — нажмите «Стоп видео».</p>";
+  p += "</div>";
 
   p += "<h2>Настройки</h2>";
   p += sliderRow("lt", "Порог отключения подсветки:", 0, 32767, 100, s.lightThreshold);
@@ -160,6 +175,7 @@ static String htmlPage() {
     } else {
       p += String(cd.ageSec) + " с назад, " + String(cd.size) + " Б, " +
            (cd.manual ? "кнопка" : "расписание") + ", POST: " + String(cd.httpCode);
+      if (cd.grabMs > 0) p += ", снятие: " + String(cd.grabMs) + " мс";
       if (cd.error) {
         p += ", ошибка " + String(cd.error) + " (" + cameraErrorText(cd.error) + ")";
       }
@@ -192,6 +208,10 @@ static String htmlPage() {
        "    .then(()=>{document.getElementById('btn_'+f).disabled=true;})"
        "    .catch(()=>{alert('Ошибка сохранения');});"
        "}"
+       "function setFlag(f,on){"
+       "  fetch('/set?'+f+'='+(on?1:0))"
+       "    .catch(()=>{alert('Ошибка сохранения');});"
+       "}"
        "function snap() {"
        "const st = document.getElementById('shot_status');"
        "st.textContent = '…';"
@@ -201,6 +221,28 @@ static String htmlPage() {
        ".catch(() => {"
        "st.textContent = 'Ошибка';"
        "});"
+       "}"
+       "const STREAM_PORT=" + String(STREAM_PORT) + ";"
+       "function streamUi(on){"
+       "document.getElementById('stream_box').style.display=on?'block':'none';"
+       "document.getElementById('btn_stream_on').disabled=on;"
+       "document.getElementById('btn_stream_off').disabled=!on;"
+       "document.getElementById('btn_shot').disabled=on;"
+       "}"
+       "function streamStart(){"
+       "const img=document.getElementById('stream_img');"
+       "const st=document.getElementById('shot_status');"
+       "st.textContent='Видео запущено';"
+       "img.onerror=function(){streamUi(false);st.textContent='Не удалось открыть видео';};"
+       "img.src='http://'+location.hostname+':'+STREAM_PORT+'/stream?t='+Date.now();"
+       "streamUi(true);"
+       "}"
+       "function streamStop(){"
+       "const img=document.getElementById('stream_img');"
+       "img.onerror=null;"
+       "img.src='';"
+       "streamUi(false);"
+       "document.getElementById('shot_status').textContent='Видео остановлено';"
        "}"
        "</script>";
 
@@ -225,6 +267,7 @@ static void handleSet() {
   if (server.hasArg("de")) s.dawnEndHour        = (uint8_t)server.arg("de").toInt();
   if (server.hasArg("ks")) s.duskStartHour      = (uint8_t)server.arg("ks").toInt();
   if (server.hasArg("ke")) s.duskEndHour        = (uint8_t)server.arg("ke").toInt();
+  if (server.hasArg("sb")) s.shotLightBoost     = server.arg("sb").toInt() != 0;
   settingsSet(s);
   settingsSave();
 
@@ -234,6 +277,10 @@ static void handleSet() {
 static void handleSnap() {
   if (!cameraOk()) {
     server.send(200, "text/plain", "Камера недоступна");
+    return;
+  }
+  if (cameraStreamActive()) {
+    server.send(200, "text/plain", "Идёт видео — сначала «Стоп видео»");
     return;
   }
   cameraRequestSnapshot();
@@ -260,4 +307,5 @@ void webInit() {
   ArduinoOTA.begin();
 
   xTaskCreatePinnedToCore(webTask, "web", 8192, nullptr, 1, nullptr, 0);
+  camStreamInit();  // MJPEG-поток для предпросмотра (порт STREAM_PORT)
 }
