@@ -112,6 +112,7 @@ static String htmlPage() {
 
   p += "<h2>Состояние системы</h2><table>";
   p += "<tr><td>Уровень яркости подсветки:</td><td>" + String(lightCurrent, 1) + " %</td></tr>";
+  p += "<tr><td>Уровень насоса:</td><td>" + String(pumpLevel, 1) + " %</td></tr>";
   p += "<tr><td>Уровень влажности почвы:</td><td>" + String(sens.soilPercent, 1) + " % "
        "<span class='raw'>(raw: " + String(sens.soilRawInstant, 0) +
        ", фильтр: " + String(sens.soilRaw, 0) + ")</span></td></tr>";
@@ -142,6 +143,7 @@ static String htmlPage() {
   p += sliderRow("st", "Порог начала полива (почва):", 0, 32767, 100, s.soilThreshold);
   p += sliderRow("wt", "Порог «нет воды» (бак):", 0, 32767, 100, s.waterTankThreshold);
   p += sliderRow("wd", "Длительность полива:", 3, 30, 1, s.waterDuration, " сек");
+  p += sliderRow("pm", "Максимальный напор насоса:", 10, 100, 1, s.pumpMaxPercent, " %");
   p += sliderRow("fd", "Скорость кулера (100 — 255):", 100, 255, 1, s.fanDuty);
   p += sliderRow("ci", "Интервал снимков:", 1, 60, 1, s.captureIntervalMin, " мин");
   // Рассвет и закат: выпадающие списки часов, по два в строке.
@@ -186,7 +188,7 @@ static String htmlPage() {
   }
 
   p += "<script>"
-       "const fields=['lt','lh','st','wt','wd','fd','ci'];"
+       "const fields=['lt','lh','st','wt','wd','pm','fd','ci'];"
        "fields.forEach(f=>{"
        "  const inp=document.getElementById(f);"
        "  const out=document.getElementById('out_'+f);"
@@ -262,6 +264,7 @@ static void handleSet() {
   if (server.hasArg("st")) s.soilThreshold      = server.arg("st").toFloat();
   if (server.hasArg("wt")) s.waterTankThreshold = server.arg("wt").toFloat();
   if (server.hasArg("wd")) s.waterDuration      = server.arg("wd").toInt();
+  if (server.hasArg("pm")) s.pumpMaxPercent     = (uint8_t)constrain(server.arg("pm").toInt(), 10, 100);
   if (server.hasArg("fd")) s.fanDuty            = (uint8_t)server.arg("fd").toInt();
   if (server.hasArg("ds")) s.dawnStartHour      = (uint8_t)server.arg("ds").toInt();
   if (server.hasArg("de")) s.dawnEndHour        = (uint8_t)server.arg("de").toInt();

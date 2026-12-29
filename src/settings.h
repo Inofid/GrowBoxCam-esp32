@@ -8,6 +8,7 @@ struct Settings {
   float    soilThreshold      = 16000.0f;   // порог начала полива (сырое значение ADS)
   float    waterTankThreshold = 20000.0f;   // порог «нет воды» в баке
   uint32_t waterDuration      = 3;          // длительность полива, сек
+  uint8_t  pumpMaxPercent     = 100;        // максимальный напор насоса, % (10..100)
   uint8_t  fanDuty            = 250;        // скорость кулера (0..255)
   uint8_t  dawnStartHour      = 7;
   uint8_t  dawnEndHour        = 9;

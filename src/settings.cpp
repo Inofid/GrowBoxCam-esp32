@@ -37,6 +37,7 @@ void settingsLoad() {
   s.soilThreshold      = prefs.getFloat("soilThr", s.soilThreshold);
   s.waterTankThreshold = prefs.getFloat("waterThr", s.waterTankThreshold);
   s.waterDuration      = prefs.getUInt("waterMs", s.waterDuration);
+  s.pumpMaxPercent     = prefs.getUChar("pumpMax", s.pumpMaxPercent);
   s.fanDuty            = prefs.getUChar("fanDuty", s.fanDuty);
   s.dawnStartHour      = prefs.getUChar("dawnS", s.dawnStartHour);
   s.dawnEndHour        = prefs.getUChar("dawnE", s.dawnEndHour);
@@ -53,6 +54,8 @@ void settingsLoad() {
   s.waterTankThreshold = clampF(s.waterTankThreshold, 0.0f, ADC_MAX_RAW);
   if (s.waterDuration < 3) s.waterDuration = 3;
   if (s.waterDuration > 30) s.waterDuration = 30;
+  if (s.pumpMaxPercent < 10) s.pumpMaxPercent = 10;
+  if (s.pumpMaxPercent > 100) s.pumpMaxPercent = 100;
   if (s.dawnStartHour > 23) s.dawnStartHour = 23;
   if (s.dawnEndHour > 23) s.dawnEndHour = 23;
   if (s.duskStartHour > 23) s.duskStartHour = 23;
@@ -71,6 +74,7 @@ void settingsSave() {
   prefs.putFloat("soilThr", s.soilThreshold);
   prefs.putFloat("waterThr", s.waterTankThreshold);
   prefs.putUInt("waterMs", s.waterDuration);
+  prefs.putUChar("pumpMax", s.pumpMaxPercent);
   prefs.putUChar("fanDuty", s.fanDuty);
   prefs.putUChar("dawnS", s.dawnStartHour);
   prefs.putUChar("dawnE", s.dawnEndHour);

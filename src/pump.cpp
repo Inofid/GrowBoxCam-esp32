@@ -66,6 +66,11 @@ void pumpUpdate(uint32_t nowMs, bool faultMode, const DateTime& nowLocal, bool t
   uint32_t waterMs = s.waterDuration * 1000UL;
   if (waterMs < 1000UL) waterMs = 1000UL;   // защита от деления на ноль
 
+  // Максимальный напор (10..100 %): ограничивает ШИМ насоса — 100 % бывает слишком много.
+  float maxLevel = (float)s.pumpMaxPercent;
+  if (maxLevel < 10.0f) maxLevel = 10.0f;
+  if (maxLevel > 100.0f) maxLevel = 100.0f;
+
   // Защита от случайных прикосновений к почве: «сухо» должно держаться непрерывно
   // SOIL_DRY_CONFIRM_MS по медианному значению, иначе насос не запускаем.
   // Палец/капля меняют ёмкость датчика лишь на секунды — подтверждение не наберётся.
@@ -106,7 +111,7 @@ void pumpUpdate(uint32_t nowMs, bool faultMode, const DateTime& nowLocal, bool t
             pumpState = PUMP_HOLD;
             pumpStateStartMs = nowMs;
           }
-          pumpLevel = t * 100.0f;
+          pumpLevel = t * maxLevel;
           break;
         }
 
@@ -125,7 +130,7 @@ void pumpUpdate(uint32_t nowMs, bool faultMode, const DateTime& nowLocal, bool t
             pumpState = PUMP_COOLDOWN;
             pumpStateStartMs = nowMs;
           } else {
-            pumpLevel = (1.0f - t) * 100.0f;
+            pumpLevel = (1.0f - t) * maxLevel;
           }
           break;
         }
@@ -135,6 +140,9 @@ void pumpUpdate(uint32_t nowMs, bool faultMode, const DateTime& nowLocal, bool t
         break;
     }
   }
+
+  // Настройку могли уменьшить прямо во время полива — не превышаем максимум
+  if (pumpLevel > maxLevel) pumpLevel = maxLevel;
 
   ledcWrite(PIN_PUMP, (uint32_t)(pumpLevel * 255.0f / 100.0f));
 }
