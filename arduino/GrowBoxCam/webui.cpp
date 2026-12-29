@@ -112,7 +112,6 @@ static String htmlPage() {
 
   p += "<h2>Состояние системы</h2><table>";
   p += "<tr><td>Уровень яркости подсветки:</td><td>" + String(lightCurrent, 1) + " %</td></tr>";
-  p += "<tr><td>Уровень насоса:</td><td>" + String(pumpLevel, 1) + " %</td></tr>";
   p += "<tr><td>Уровень влажности почвы:</td><td>" + String(sens.soilPercent, 1) + " % "
        "<span class='raw'>(raw: " + String(sens.soilRawInstant, 0) +
        ", фильтр: " + String(sens.soilRaw, 0) + ")</span></td></tr>";
