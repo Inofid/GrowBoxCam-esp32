@@ -33,6 +33,35 @@ static String sliderRow(const char* id, const char* label, int minV, int maxV, i
   return s;
 }
 
+// Ячейка выпадающего списка часов (рассвет/закат): значения from..to, подписи «Ч:00».
+// Логика та же, что у ползунков: выбрал значение → нажал ОК → /set?id=value.
+static String hourSelectCell(const char* id, const char* label, int fromHour, int toHour, int value) {
+  String s = "<div class='cell'><label for='" + String(id) + "'>" + String(label) + "</label>";
+  s += "<div class='ctl'><select id='" + String(id) + "'>";
+  for (int h = fromHour; h <= toHour; h++) {
+    s += "<option value='" + String(h) + "'";
+    if (h == value) s += " selected";
+    s += ">" + String(h) + ":00</option>";
+  }
+  s += "</select>";
+  s += "<button id='btn_" + String(id) + "' disabled onclick=\"send('" + String(id) + "')\">OK</button>";
+  s += "</div></div>";
+  return s;
+}
+
+// Расшифровка кода ошибки последнего снимка (см. CameraDiag::error)
+static String cameraErrorText(uint8_t code) {
+  switch (code) {
+    case 1: return "кадр не получен";
+    case 2: return "нет памяти";
+    case 3: return "очередь заполнена";
+    case 4: return "нет Wi-Fi";
+    case 5: return "POST не начат";
+    case 6: return "очередь не создана";
+    default: return "?";
+  }
+}
+
 static String htmlPage() {
   Settings s = settingsGet();
 
@@ -52,6 +81,10 @@ static String htmlPage() {
              ".param .head label{flex:1}"
              ".param .head output{font-weight:bold;min-width:60px;text-align:right}"
              ".param input[type=range]{width:calc(100% - 100px);margin-left:100px;margin-top:6px;touch-action:pan-y}"
+             ".row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}"
+             ".cell{display:flex;flex-direction:column;gap:4px}"
+             ".cell .ctl{display:flex;align-items:center;gap:6px}"
+             ".cell select{flex:1;min-width:0;padding:6px 8px;font-size:1em}"
              "hr{border:0;border-top:1px solid #ddd;margin:8px 0}"
              "</style></head><body>";
 
@@ -87,6 +120,22 @@ static String htmlPage() {
   p += "<h2>Камера</h2>";
   p += "<p><button id='btn_shot' onclick=\"snap()\">Сделать снимок</button>"
        " <span id='shot_status' class='raw'></span></p>";
+  {
+    CameraDiag cd = cameraDiag();
+    p += "<p class='raw'>Последний снимок: ";
+    if (cd.ageSec == 0xFFFFFFFFUL) {
+      p += "ещё не делался";
+    } else {
+      p += String(cd.ageSec) + " с назад, " + String(cd.size) + " Б, " +
+           (cd.manual ? "кнопка" : "расписание") + ", POST: " + String(cd.httpCode);
+      if (cd.error) {
+        p += ", ошибка " + String(cd.error) + " (" + cameraErrorText(cd.error) + ")";
+      }
+    }
+    p += (cd.sensorPid ? (", сенсор 0x" + String(cd.sensorPid, HEX)) : ", сенсор не отвечает");
+    if (cd.recoveries) p += ", переинициализаций: " + String(cd.recoveries);
+    p += "</p>";
+  }
 
   p += "<h2>Настройки</h2>";
   p += sliderRow("lt", "Порог отключения подсветки:", 0, 32767, 100, s.lightThreshold);
@@ -96,12 +145,16 @@ static String htmlPage() {
   p += sliderRow("wd", "Длительность полива:", 3, 30, 1, s.waterDuration, " сек");
   p += sliderRow("fd", "Скорость кулера (100 — 255):", 100, 255, 1, s.fanDuty);
   p += sliderRow("ci", "Интервал снимков:", 1, 60, 1, s.captureIntervalMin, " мин");
-  // Рассвет: пара без разделителя между «с» и «до»
-  p += sliderRow("ds", "Рассвет (час): с", 6, 11, 1, s.dawnStartHour, " ч", false);
-  p += sliderRow("de", "Рассвет (час): до", 7, 12, 1, s.dawnEndHour, " ч", true);
-  // Закат: пара без разделителя между «с» и «до»
-  p += sliderRow("ks", "Закат (час): с", 18, 22, 1, s.duskStartHour, " ч", false);
-  p += sliderRow("ke", "Закат (час): до", 19, 23, 1, s.duskEndHour, " ч", true);
+  // Рассвет и закат: выпадающие списки часов, по два в строке.
+  // Логика прежняя: выбрал значение → ОК → /set?id=value.
+  p += "<div class='param'><div class='row2'>";
+  p += hourSelectCell("ds", "Рассвет: начало", 6, 11, s.dawnStartHour);
+  p += hourSelectCell("de", "Рассвет: конец", 7, 12, s.dawnEndHour);
+  p += "</div></div><hr>";
+  p += "<div class='param'><div class='row2'>";
+  p += hourSelectCell("ks", "Закат: начало", 18, 22, s.duskStartHour);
+  p += hourSelectCell("ke", "Закат: конец", 19, 23, s.duskEndHour);
+  p += "</div></div><hr>";
 
   p += "<h2>Диагностика</h2><table>";
   p += "<tr><td>Статус камеры:</td><td>" +
@@ -115,7 +168,7 @@ static String htmlPage() {
   p += "</table>";
 
   p += "<script>"
-       "const fields=['lt','lh','st','wt','wd','fd','ci','ds','de','ks','ke'];"
+       "const fields=['lt','lh','st','wt','wd','fd','ci'];"
        "fields.forEach(f=>{"
        "  const inp=document.getElementById(f);"
        "  const out=document.getElementById('out_'+f);"
@@ -124,6 +177,12 @@ static String htmlPage() {
        "    out.textContent=inp.value+(out.dataset.unit||'');"
        "    btn.disabled=false;"
        "  });"
+       "});"
+       "const hours=['ds','de','ks','ke'];"
+       "hours.forEach(f=>{"
+       "  const el=document.getElementById(f);"
+       "  const btn=document.getElementById('btn_'+f);"
+       "  el.addEventListener('change',()=>{btn.disabled=false;});"
        "});"
        "function send(f){"
        "  const v=document.getElementById(f).value;"
