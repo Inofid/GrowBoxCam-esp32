@@ -120,22 +120,6 @@ static String htmlPage() {
   p += "<h2>Камера</h2>";
   p += "<p><button id='btn_shot' onclick=\"snap()\">Сделать снимок</button>"
        " <span id='shot_status' class='raw'></span></p>";
-  {
-    CameraDiag cd = cameraDiag();
-    p += "<p class='raw'>Последний снимок: ";
-    if (cd.ageSec == 0xFFFFFFFFUL) {
-      p += "ещё не делался";
-    } else {
-      p += String(cd.ageSec) + " с назад, " + String(cd.size) + " Б, " +
-           (cd.manual ? "кнопка" : "расписание") + ", POST: " + String(cd.httpCode);
-      if (cd.error) {
-        p += ", ошибка " + String(cd.error) + " (" + cameraErrorText(cd.error) + ")";
-      }
-    }
-    p += (cd.sensorPid ? (", сенсор 0x" + String(cd.sensorPid, HEX)) : ", сенсор не отвечает");
-    if (cd.recoveries) p += ", переинициализаций: " + String(cd.recoveries);
-    p += "</p>";
-  }
 
   p += "<h2>Настройки</h2>";
   p += sliderRow("lt", "Порог отключения подсветки:", 0, 32767, 100, s.lightThreshold);
@@ -166,6 +150,24 @@ static String htmlPage() {
   p += "<tr><td>Напряжение батарейки RTC:</td><td>" + String(sens.batteryVoltage, 2) + " В</td></tr>";
   p += "<tr><td>OTA (mDNS):</td><td>" + String(OTA_HOSTNAME) + ".local</td></tr>";
   p += "</table>";
+
+  // Диагностика последнего снимка — рядом с остальными статусами
+  {
+    CameraDiag cd = cameraDiag();
+    p += "<p class='raw'>Последний снимок: ";
+    if (cd.ageSec == 0xFFFFFFFFUL) {
+      p += "ещё не делался";
+    } else {
+      p += String(cd.ageSec) + " с назад, " + String(cd.size) + " Б, " +
+           (cd.manual ? "кнопка" : "расписание") + ", POST: " + String(cd.httpCode);
+      if (cd.error) {
+        p += ", ошибка " + String(cd.error) + " (" + cameraErrorText(cd.error) + ")";
+      }
+    }
+    p += (cd.sensorPid ? (", сенсор 0x" + String(cd.sensorPid, HEX)) : ", сенсор не отвечает");
+    if (cd.recoveries) p += ", переинициализаций: " + String(cd.recoveries);
+    p += "</p>";
+  }
 
   p += "<script>"
        "const fields=['lt','lh','st','wt','wd','fd','ci'];"
